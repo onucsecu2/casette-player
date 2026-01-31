@@ -5,9 +5,12 @@ import {
     Text,
     VStack,
     Button,
-    Icon
+    Icon, Separator
 } from "@chakra-ui/react";
-import { FiHome, FiUser, FiSettings } from "react-icons/fi";
+import { IoGrid } from "react-icons/io5";
+import { FaHistory, FaFileImport, FaPython } from "react-icons/fa";
+import { GiGearHammer } from "react-icons/gi";
+
 
 export default function Home() {
     return (
@@ -15,23 +18,20 @@ export default function Home() {
             {/* Sidebar */}
             <Box
                 w="220px"
-                bg="gray.800"
-                color="white"
-                p="5"
+                bg="bg.secondary"
+                p="0"
             >
-                <Text fontSize="xl" fontWeight="bold" mb="8">
-                    My App
-                </Text>
-
-                <VStack align="stretch" spacing="4">
-                    <SidebarItem icon={FiHome} label="Home" />
-                    <SidebarItem icon={FiUser} label="Profile" />
-                    <SidebarItem icon={FiSettings} label="Settings" />
+                <VStack align="stretch" spacing="1">
+                    <SidebarItem icon={IoGrid} label="All Cassettes" />
+                    <SidebarItem icon={FaHistory} label="Recent Runs" />
+                    <SidebarItem icon={FaFileImport} label="Import Cassette" />
+                    <Separator variant="solid" borderWidth="2px" borderColor="border.subtle" />
+                    <SidebarItem icon={GiGearHammer} label="Create a new Cassette" />
                 </VStack>
             </Box>
 
             {/* Main Content */}
-            <Box flex="1" p="6" bg="gray.100">
+            <Box flex="1" p="6" bg="bg.primary">
                 <Text fontSize="2xl" fontWeight="bold">
                     Dashboard
                 </Text>
@@ -47,12 +47,13 @@ export default function Home() {
 function SidebarItem({ icon, label }) {
     return (
         <Button
-            leftIcon={<Icon as={icon} />}
             justifyContent="flex-start"
             variant="ghost"
-            color="white"
-            _hover={{ bg: "gray.700" }}
+            color="text.muted"
+            textStyle="xs"
+            _hover={{ bg: "action.primaryHover", color: "text.secondary",}}
         >
+            <Icon as={icon} boxSize={4}/>
             {label}
         </Button>
     );
