@@ -5,7 +5,7 @@ import {
     Button,
     HStack,
     Text,
-    VStack,
+    VStack, Stack, useCheckbox,
 } from "@chakra-ui/react";
 import { Field, Input } from "@chakra-ui/react"
 import { Portal, Select, createListCollection } from "@chakra-ui/react"
@@ -59,6 +59,8 @@ export default function CassetteBuilder() {
     const [os, setOs] = useState(null);
     const [archList, setArchList] = useState([]);
 
+    const checkbox = useCheckbox()
+
 
     const pickFile = async (type) => {
         const path = await invoke("pick_file");
@@ -78,7 +80,8 @@ export default function CassetteBuilder() {
                 id: crypto.randomUUID(),
                 name: "",
                 value: "",
-                type: ""
+                type: "",
+                require: false
             }
         ])
     }
@@ -291,6 +294,14 @@ export default function CassetteBuilder() {
                                                     </Select.Positioner>
                                                 </Portal>
                                             </Select.Root>
+                                            {/* Required Checkbox */}
+                                            <Checkbox.Root
+                                                onCheckedChange={(e) =>updateArgument(arg.id, "require", e.checked)}
+                                            >
+                                                <Checkbox.HiddenInput />
+                                                <Checkbox.Control />
+                                                <Checkbox.Label>Required</Checkbox.Label>
+                                            </Checkbox.Root>
 
                                             {/* Remove Button */}
                                             <Button
@@ -348,8 +359,14 @@ export default function CassetteBuilder() {
                                                         <Text fontWeight="medium">
                                                             {arg.name || "Unnamed Argument"}
                                                         </Text>
+                                                        <Text fontWeight="medium">
+                                                            {arg.value || "Unnamed Argument"}
+                                                        </Text>
                                                         <Text fontSize="sm" color="gray.500">
                                                             {arg.type || "No Type"}
+                                                        </Text>
+                                                        <Text fontWeight="medium">
+                                                            {arg.require ? "Required" : "Optional"}
                                                         </Text>
                                                     </HStack>
                                                 </Box>
