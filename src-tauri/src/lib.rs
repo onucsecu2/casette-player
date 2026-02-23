@@ -90,12 +90,12 @@ async fn build_cassette(payload: BuildPayload) -> Result<String, String> {
 
     // 2️⃣ Create manifest.yaml
     let manifest_content = format!(
-        r#"name: {}
-        version: {}
-        github: {}
-        os: {}
-        architecture: {:?}
-        executable: bin/{}"#,
+r#"name: {}
+version: {}
+github: {}
+os: {}
+architecture: {:?}
+executable: bin/{}"#,
         payload.appName,
         payload.version,
         payload.githubUrl.unwrap_or_default(),
