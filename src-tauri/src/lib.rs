@@ -2,7 +2,7 @@ use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use serde::{Deserialize, Serialize};
 use zip::write::FileOptions;
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 use std::{
     fs::{self, File},
     io::Write,
@@ -109,11 +109,13 @@ async fn build_cassette(payload: BuildPayload) -> Result<String, String> {
 
     // 3️⃣ Create schema.yaml
 
-    let mut schema_map: BTreeMap<String, BTreeMap<String, SchemaArg>> = BTreeMap::new();
+//     let mut schema_map: BTreeMap<String, BTreeMap<String, SchemaArg>> = BTreeMap::new();
+    let mut schema_map: IndexMap<String, IndexMap<String, SchemaArg>> = IndexMap::new();
 
     for section in payload.sections {
 
-        let mut section_args: BTreeMap<String, SchemaArg> = BTreeMap::new();
+//         let mut section_args: BTreeMap<String, SchemaArg> = BTreeMap::new();
+        let mut section_args: IndexMap<String, SchemaArg> = IndexMap::new();
 
         for arg in section.args {
 

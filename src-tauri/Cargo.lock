@@ -92,6 +92,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
+ "indexmap 2.13.0",
  "log",
  "serde",
  "serde_json",
