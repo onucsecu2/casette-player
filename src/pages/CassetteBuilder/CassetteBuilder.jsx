@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useMemo} from "react";
 import {
     RadioGroup,
     Box,
@@ -51,7 +51,9 @@ const argumentTypes = createListCollection({
 })
 export default function CassetteBuilder() {
     const [mainFilePath, setMainFilePath] = useState(null);
-    const [argumentsList, setArgumentsList] = useState([]);
+
+
+    const [editingSectionId, setEditingSectionId] = useState(null);
 
     const [appName, setAppName] = useState("");
     const [githubUrl, setGithubUrl] = useState("");
@@ -59,8 +61,8 @@ export default function CassetteBuilder() {
     const [os, setOs] = useState(null);
     const [archList, setArchList] = useState([]);
 
-    const checkbox = useCheckbox()
-
+    const [outputFile, setOutputFile] = useState(null);
+    const [isBuilding, setIsBuilding] = useState(false);
 
     const pickFile = async (type) => {
         const path = await invoke("pick_file");
@@ -73,30 +75,119 @@ export default function CassetteBuilder() {
                 break;
         }
     };
-    const addArgument = () => {
-        setArgumentsList(prev => [
-            ...prev,
-            {
-                id: crypto.randomUUID(),
-                name: "",
-                value: "",
-                type: "",
-                require: false
-            }
-        ])
-    }
 
-    const updateArgument = (id, field, value) => {
-        setArgumentsList(prev =>
-            prev.map(arg =>
-                arg.id === id ? { ...arg, [field]: value } : arg
+    const makeArg = () => ({
+        id: crypto.randomUUID(),
+        name: "",
+        label: "",
+        value: "",
+        type: "",
+        depends: null,
+        require: false,
+    });
+
+    const makeSection = (name) => ({
+        id: crypto.randomUUID(),
+        name,
+        args: [],
+    });
+
+    const [sections, setSections] = useState([
+        makeSection("General"),
+    ]);
+
+    const addSection = () => {
+        setSections((prev) => {
+            // count non-General sections to name Section 2, 3, 4...
+            const extraCount = prev.filter((s) => s.name !== "General").length;
+            const nextName = `Section ${extraCount + 2}`; // Section 2 first
+            return [...prev, makeSection(nextName)];
+        });
+    };
+
+    const removeSection = (sectionId) => {
+        setSections((prev) => prev.filter((s) => s.id !== sectionId));
+    };
+    const updateSectionName = (sectionId, name) => {
+        setSections((prev) =>
+            prev.map((s) => (s.id === sectionId ? { ...s, name } : s))
+        );
+    };
+
+    const addArgumentToSection = (sectionId) => {
+        setSections((prev) =>
+            prev.map((s) =>
+                s.id === sectionId ? { ...s, args: [...s.args, makeArg()] } : s
             )
-        )
-    }
+        );
+    };
 
-    const removeArgument = (id) => {
-        setArgumentsList(prev => prev.filter(arg => arg.id !== id))
-    }
+    const updateArgumentInSection = (sectionId, argId, field, value) => {
+        setSections((prev) =>
+            prev.map((s) =>
+                s.id !== sectionId
+                    ? s
+                    : {
+                        ...s,
+                        args: s.args.map((a) =>
+                            a.id === argId ? { ...a, [field]: value } : a
+                        ),
+                    }
+            )
+        );
+    };
+
+    const removeArgumentFromSection = (sectionId, argId) => {
+        setSections((prev) =>
+            prev.map((s) =>
+                s.id === sectionId ? { ...s, args: s.args.filter((a) => a.id !== argId) } : s
+            )
+        );
+    };
+
+    const allArguments = useMemo(() => {
+        return sections.flatMap((section) =>
+            section.args.map((arg) => ({
+                label: `${section.name} → ${arg.name || "Unnamed"}`, // UI display
+                value: arg.id,        // keep UUID for selection
+                name: arg.name,       // 🔥 store real name here
+            }))
+        );
+    }, [sections]);
+
+    const getDependencyOptions = (currentArgId) => {
+        return allArguments.filter((arg) => arg.value !== currentArgId);
+    };
+
+    const buildCassette = async () => {
+        if (!appName || !mainFilePath) {
+            alert("App name and executable are required");
+            return;
+        }
+
+        try {
+            setIsBuilding(true);
+
+            const resultPath = await invoke("build_cassette", {
+                payload: {
+                    appName,
+                    version,
+                    githubUrl,
+                    os,
+                    archList,
+                    mainFilePath,
+                    sections,
+                },
+            });
+
+            setOutputFile(resultPath);
+        } catch (err) {
+            console.error(err);
+            alert("Failed to build cassette");
+        } finally {
+            setIsBuilding(false);
+        }
+    };
 
     return (
         <Box flex="1" p="6">
@@ -154,7 +245,7 @@ export default function CassetteBuilder() {
                                 </Field.Root>
 
                                 {/* Platform OS */}
-                                <Field.Root>
+                                <Field.Root required>
                                     <Field.Label>Supported OS</Field.Label>
 
                                     <RadioGroup.Root
@@ -184,7 +275,7 @@ export default function CassetteBuilder() {
                                 </Field.Root>
 
                                 {/* Architecture */}
-                                <Fieldset.Root>
+                                <Fieldset.Root required>
                                     <CheckboxGroup name="architecture"
                                                    onValueChange={(e) => setArchList(e)}>
                                         <Fieldset.Legend fontSize="sm" mb="2">
@@ -206,6 +297,8 @@ export default function CassetteBuilder() {
                             </VStack>
                         </Steps.Content>
                         <Steps.Content key={1} index={1}>
+                            <Field.Root required>
+                                <Field.Label>Executable File</Field.Label>
                             <VStack align="start" spacing={3}>
                                 <Button onClick={() => pickFile(PATH_TYPE.MAIN_EXEC)}>
                                     {mainFilePath ? "Change" : "Select Executables"}
@@ -219,105 +312,212 @@ export default function CassetteBuilder() {
                                     </>
                                 )}
                             </VStack>
+                            </Field.Root>
                         </Steps.Content>
                         <Steps.Content key={2} index={2}>
                             <VStack align="stretch" spacing={4}>
-
-                                <Button size="sm" colorScheme="blue" onClick={addArgument}>
-                                    + Add Argument
+                                {/* Add Section button */}
+                                <Button size="sm" variant="outline" onClick={addSection}>
+                                    + Add Section
                                 </Button>
 
-                                {argumentsList.map((arg) => (
-                                    <Box
-                                        key={arg.id}
-                                        borderWidth="1px"
-                                        borderRadius="md"
-                                        p={4}
-                                    >
-                                        <HStack align="start" spacing={4}>
-
-                                            {/* Argument Name */}
-                                            <Field.Root required>
-                                                <Field.Label>Argument Name</Field.Label>
+                                {sections.map((section) => (
+                                    <Box key={section.id} borderWidth="1px" borderRadius="md" p={4}>
+                                        {/* Section Header */}
+                                        <HStack justify="space-between" mb={3}>
+                                            {editingSectionId === section.id ? (
                                                 <Input
-                                                    placeholder="Enter argument name"
-                                                    value={arg.name}
-                                                    onChange={(e) =>
-                                                        updateArgument(arg.id, "name", e.target.value)
-                                                    }
+                                                    value={section.name}
+                                                    autoFocus
+                                                    onChange={(e) => updateSectionName(section.id, e.target.value)}
+                                                    onBlur={() => setEditingSectionId(null)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Enter" || e.key === "Escape") {
+                                                            setEditingSectionId(null);
+                                                        }
+                                                    }}
+                                                    maxW="320px"
                                                 />
-                                            </Field.Root>
-                                            {/* Argument */}
-                                            <Field.Root required>
-                                                <Field.Label>Argument</Field.Label>
-                                                <Input
-                                                    placeholder="Enter argument"
-                                                    value={arg.value}
-                                                    onChange={(e) =>
-                                                        updateArgument(arg.id, "value", e.target.value)
-                                                    }
-                                                />
-                                            </Field.Root>
-                                            {/* Argument Type */}
-                                            <Select.Root
-                                                collection={argumentTypes}
-                                                value={arg.type ? [arg.type] : []}
-                                                onValueChange={(e) =>
-                                                    updateArgument(arg.id, "type", e.value[0])
-                                                }
-                                                width="220px"
-                                            >
-                                                <Select.HiddenSelect />
-                                                <Select.Label>Type</Select.Label>
-                                                <Select.Control>
-                                                    <Select.Trigger>
-                                                        <Select.ValueText placeholder="Select type" />
-                                                    </Select.Trigger>
-                                                    <Select.IndicatorGroup>
-                                                        <Select.Indicator />
-                                                    </Select.IndicatorGroup>
-                                                </Select.Control>
+                                            ) : (
+                                                <Text
+                                                    fontSize="md"
+                                                    fontWeight="bold"
+                                                    cursor="pointer"
+                                                    onClick={() => setEditingSectionId(section.id)}
+                                                >
+                                                    {section.name}
+                                                </Text>
+                                            )}
+                                            {/* Remove section (not for General) */}
+                                            {section.name !== "General" && (
+                                                <Button
+                                                    size="xs"
+                                                    colorScheme="red"
+                                                    variant="ghost"
+                                                    onClick={() => removeSection(section.id)}
+                                                >
+                                                    Remove Section
+                                                </Button>
+                                            )}
 
-                                                <Portal>
-                                                    <Select.Positioner>
-                                                        <Select.Content>
-                                                            {argumentTypes.items.map((type) => (
-                                                                <Select.Item
-                                                                    key={type.value}
-                                                                    item={type}
-                                                                >
-                                                                    {type.label}
-                                                                    <Select.ItemIndicator />
-                                                                </Select.Item>
-                                                            ))}
-                                                        </Select.Content>
-                                                    </Select.Positioner>
-                                                </Portal>
-                                            </Select.Root>
-                                            {/* Required Checkbox */}
-                                            <Checkbox.Root
-                                                onCheckedChange={(e) =>updateArgument(arg.id, "require", e.checked)}
-                                            >
-                                                <Checkbox.HiddenInput />
-                                                <Checkbox.Control />
-                                                <Checkbox.Label>Required</Checkbox.Label>
-                                            </Checkbox.Root>
-
-                                            {/* Remove Button */}
-                                            <Button
-                                                size="xs"
-                                                colorScheme="red"
-                                                variant="ghost"
-                                                mt="6"
-                                                onClick={() => removeArgument(arg.id)}
-                                            >
-                                                Remove
+                                            {/* Add Argument (for this section) */}
+                                            <Button size="sm" onClick={() => addArgumentToSection(section.id)}>
+                                                + Add Argument
                                             </Button>
-
                                         </HStack>
+
+                                        {/* Arguments inside section */}
+                                        {section.args.length === 0 ? (
+                                            <Text fontSize="sm" color="gray.500">
+                                                No arguments in this section
+                                            </Text>
+                                        ) : (
+                                            <VStack align="stretch" spacing={4}>
+                                                {section.args.map((arg) => (
+                                                    <Box key={arg.id} borderWidth="1px" borderRadius="md" p={4}>
+                                                        <HStack align="start" spacing={4}>
+                                                            {/* Argument Name */}
+                                                            <Field.Root required>
+                                                                <Field.Label>Argument Name</Field.Label>
+                                                                <Input
+                                                                    placeholder="Enter argument name"
+                                                                    value={arg.name}
+                                                                    onChange={(e) =>
+                                                                        updateArgumentInSection(section.id, arg.id, "name", e.target.value)
+                                                                    }
+                                                                />
+                                                            </Field.Root>
+
+                                                            {/* Argument Label */}
+                                                            <Field.Root required>
+                                                                <Field.Label>Argument Label</Field.Label>
+                                                                <Input
+                                                                    placeholder="Enter argument Label"
+                                                                    value={arg.label}
+                                                                    onChange={(e) =>
+                                                                        updateArgumentInSection(section.id, arg.id, "label", e.target.value)
+                                                                    }
+                                                                />
+                                                            </Field.Root>
+
+                                                            {/* Argument */}
+                                                            <Field.Root required>
+                                                                <Field.Label>Argument</Field.Label>
+                                                                <Input
+                                                                    placeholder="Enter argument"
+                                                                    value={arg.value}
+                                                                    onChange={(e) =>
+                                                                        updateArgumentInSection(section.id, arg.id, "value", e.target.value)
+                                                                    }
+                                                                />
+                                                            </Field.Root>
+
+                                                            {/* Argument Depend */}
+                                                            <Select.Root
+                                                                collection={createListCollection({
+                                                                    items: getDependencyOptions(arg.id),
+                                                                })}
+                                                                value={arg.depends ? [arg.depends] : []}
+                                                                onValueChange={(e) => {
+                                                                    const selectedId = e.value[0]
+
+                                                                    const selectedArg = allArguments.find(a => a.value === selectedId)
+
+                                                                    if (!selectedArg) return
+
+                                                                    updateArgumentInSection(section.id, arg.id, "depends", selectedArg.name)
+                                                                }}
+                                                                width="220px"
+                                                            >
+                                                                <Select.HiddenSelect />
+                                                                <Select.Label>Depends On</Select.Label>
+
+                                                                <Select.Control>
+                                                                    <Select.Trigger>
+                                                                        <Select.ValueText placeholder="Select dependency" />
+                                                                    </Select.Trigger>
+                                                                    <Select.IndicatorGroup>
+                                                                        <Select.Indicator />
+                                                                    </Select.IndicatorGroup>
+                                                                </Select.Control>
+
+                                                                <Portal>
+                                                                    <Select.Positioner>
+                                                                        <Select.Content>
+                                                                            {getDependencyOptions(arg.id).map((item) => (
+                                                                                <Select.Item key={item.value} item={item}>
+                                                                                    {item.label}
+                                                                                    <Select.ItemIndicator />
+                                                                                </Select.Item>
+                                                                            ))}
+                                                                        </Select.Content>
+                                                                    </Select.Positioner>
+                                                                </Portal>
+                                                            </Select.Root>
+
+                                                            {/* Argument Type */}
+                                                            <Select.Root
+                                                                collection={argumentTypes}
+                                                                value={arg.type ? [arg.type] : []}
+                                                                onValueChange={(e) =>
+                                                                    updateArgumentInSection(section.id, arg.id, "type", e.value[0])
+                                                                }
+                                                                width="220px"
+                                                            >
+                                                                <Select.HiddenSelect />
+                                                                <Select.Label>Type</Select.Label>
+                                                                <Select.Control>
+                                                                    <Select.Trigger>
+                                                                        <Select.ValueText placeholder="Select type" />
+                                                                    </Select.Trigger>
+                                                                    <Select.IndicatorGroup>
+                                                                        <Select.Indicator />
+                                                                    </Select.IndicatorGroup>
+                                                                </Select.Control>
+
+                                                                <Portal>
+                                                                    <Select.Positioner>
+                                                                        <Select.Content>
+                                                                            {argumentTypes.items.map((type) => (
+                                                                                <Select.Item key={type.value} item={type}>
+                                                                                    {type.label}
+                                                                                    <Select.ItemIndicator />
+                                                                                </Select.Item>
+                                                                            ))}
+                                                                        </Select.Content>
+                                                                    </Select.Positioner>
+                                                                </Portal>
+                                                            </Select.Root>
+
+                                                            {/* Required Checkbox (controlled) */}
+                                                            <Checkbox.Root
+                                                                checked={!!arg.require}
+                                                                onCheckedChange={(e) =>
+                                                                    updateArgumentInSection(section.id, arg.id, "require", !!e.checked)
+                                                                }
+                                                            >
+                                                                <Checkbox.HiddenInput />
+                                                                <Checkbox.Control />
+                                                                <Checkbox.Label>Required</Checkbox.Label>
+                                                            </Checkbox.Root>
+
+                                                            {/* Remove Button */}
+                                                            <Button
+                                                                size="xs"
+                                                                colorScheme="red"
+                                                                variant="ghost"
+                                                                mt="6"
+                                                                onClick={() => removeArgumentFromSection(section.id, arg.id)}
+                                                            >
+                                                                Remove
+                                                            </Button>
+                                                        </HStack>
+                                                    </Box>
+                                                ))}
+                                            </VStack>
+                                        )}
                                     </Box>
                                 ))}
-
                             </VStack>
                         </Steps.Content>
                         <Steps.Content key={3} index={3}>
@@ -340,35 +540,65 @@ export default function CassetteBuilder() {
                                     </VStack>
                                 </Box>
 
-                                {/* Arguments */}
+                                {/* Arguments (Section-wise) */}
                                 <Box borderWidth="1px" borderRadius="md" p={4}>
-                                    <Text fontWeight="semi-bold" mb={3}>Arguments</Text>
+                                    <Text fontWeight="semi-bold" mb={3}>
+                                        Arguments
+                                    </Text>
 
-                                    {argumentsList.length === 0 ? (
+                                    {sections.every((s) => s.args.length === 0) ? (
                                         <Text fontSize="sm">No arguments defined</Text>
                                     ) : (
-                                        <VStack align="stretch" spacing={3}>
-                                            {argumentsList.map((arg) => (
-                                                <Box
-                                                    key={arg.id}
-                                                    borderWidth="1px"
-                                                    borderRadius="md"
-                                                    p={3}
-                                                >
-                                                    <HStack justify="space-between">
-                                                        <Text fontWeight="medium">
-                                                            {arg.name || "Unnamed Argument"}
-                                                        </Text>
-                                                        <Text fontWeight="medium">
-                                                            {arg.value || "Unnamed Argument"}
-                                                        </Text>
+                                        <VStack align="stretch" spacing={4}>
+                                            {sections.map((section) => (
+                                                <Box key={section.id} borderWidth="1px" borderRadius="md" p={3}>
+                                                    {/* Section Title */}
+                                                    <Text fontWeight="bold" mb={2}>
+                                                        {section.name}
+                                                    </Text>
+
+                                                    {section.args.length === 0 ? (
                                                         <Text fontSize="sm" color="gray.500">
-                                                            {arg.type || "No Type"}
+                                                            No arguments in this section
                                                         </Text>
-                                                        <Text fontWeight="medium">
-                                                            {arg.require ? "Required" : "Optional"}
-                                                        </Text>
-                                                    </HStack>
+                                                    ) : (
+                                                        <VStack align="stretch" spacing={2}>
+                                                            {section.args.map((arg) => (
+                                                                <Box
+                                                                    key={arg.id}
+                                                                    borderWidth="1px"
+                                                                    borderRadius="md"
+                                                                    p={2}
+                                                                >
+                                                                    <HStack justify="space-between" wrap="wrap" gap={3}>
+                                                                        <Text fontWeight="medium">
+                                                                            {arg.name || "Unnamed Argument"}
+                                                                        </Text>
+
+                                                                        <Text fontWeight="medium">
+                                                                            {arg.label || "Unnamed Argument"}
+                                                                        </Text>
+
+                                                                        <Text fontWeight="medium">
+                                                                            {arg.value || "—"}
+                                                                        </Text>
+
+                                                                        <Text fontSize="sm" color="gray.500">
+                                                                            {arg.depends || "No Dependency"}
+                                                                        </Text>
+
+                                                                        <Text fontSize="sm" color="gray.500">
+                                                                            {arg.type || "No Type"}
+                                                                        </Text>
+
+                                                                        <Text fontWeight="medium">
+                                                                            {arg.require ? "Required" : "Optional"}
+                                                                        </Text>
+                                                                    </HStack>
+                                                                </Box>
+                                                            ))}
+                                                        </VStack>
+                                                    )}
                                                 </Box>
                                             ))}
                                         </VStack>
@@ -376,7 +606,27 @@ export default function CassetteBuilder() {
                                 </Box>
 
                             </VStack>
+                        </Steps.Content>
+                        <Steps.Content key={4} index={4}>
+                            <Field.Root required>
+                                <Field.Label>Build Cassette</Field.Label>
 
+                                <VStack align="start" spacing={3}>
+                                    <Button
+                                        colorScheme="blue"
+                                        onClick={() => buildCassette()}
+                                        isLoading={isBuilding}
+                                    >
+                                        Build
+                                    </Button>
+
+                                    {outputFile && (
+                                        <Text fontSize="sm">
+                                            <strong>Output:</strong> {outputFile}
+                                        </Text>
+                                    )}
+                                </VStack>
+                            </Field.Root>
                         </Steps.Content>
                     </Box>
                     <Steps.CompletedContent>All steps are complete!</Steps.CompletedContent>
