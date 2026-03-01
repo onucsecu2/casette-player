@@ -51,16 +51,12 @@ const argumentTypes = createListCollection({
 })
 export default function CassetteBuilder() {
     const [mainFilePath, setMainFilePath] = useState(null);
-
-
     const [editingSectionId, setEditingSectionId] = useState(null);
-
     const [appName, setAppName] = useState("");
     const [githubUrl, setGithubUrl] = useState("");
     const [version, setVersion] = useState("1.0.0");
     const [os, setOs] = useState(null);
     const [archList, setArchList] = useState([]);
-
     const [outputFile, setOutputFile] = useState(null);
     const [isBuilding, setIsBuilding] = useState(false);
 
@@ -148,9 +144,9 @@ export default function CassetteBuilder() {
     const allArguments = useMemo(() => {
         return sections.flatMap((section) =>
             section.args.map((arg) => ({
-                label: `${section.name} → ${arg.name || "Unnamed"}`, // UI display
-                value: arg.id,        // keep UUID for selection
-                name: arg.name,       // 🔥 store real name here
+                label: `${section.name} → ${arg.name || "Unnamed"}`,
+                value: arg.id,
+                name: arg.name,
             }))
         );
     }, [sections]);

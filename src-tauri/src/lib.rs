@@ -2,14 +2,15 @@ use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use serde::{Deserialize, Serialize};
 use zip::write::FileOptions;
-use indexmap::IndexMap;
 use std::{
     fs::{self, File},
     io::Write,
     path::Path,
 };
-
+use indexmap::IndexMap;
 use std::path::PathBuf;
+use std::io::Read;
+use zip::ZipArchive;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,7 +29,8 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
     pick_directory,
     pick_file,
-    build_cassette
+    build_cassette,
+    import_cassette
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
@@ -229,4 +231,56 @@ struct SchemaArg {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     multi: Option<bool>,
+}
+
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Manifest {
+  pub name: String,
+  pub version: String,
+  pub github: Option<String>,
+  pub os: Option<String>,
+  pub architecture: Option<Vec<String>>,
+  pub executable: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct SchemaField {
+  pub label: String,
+  #[serde(rename = "type")]
+  pub field_type: String, // string, number, float, boolean, file, directory, checkbox
+  pub arg: String,
+  pub required: Option<bool>,
+  pub depends: Option<String>, // store NAME not UUID
+  pub multi: Option<bool>,
+}
+
+// section -> field_name -> properties
+pub type Schema = IndexMap<String, IndexMap<String, SchemaField>>;
+
+#[derive(Debug, Serialize)]
+pub struct CassetteMeta {
+  pub manifest: Manifest,
+  pub schema: Schema,
+}
+
+fn read_zip_text(mut zip: &mut ZipArchive<File>, path: &str) -> Result<String, String> {
+  let mut f = zip.by_name(path).map_err(|e| format!("Missing {}: {}", path, e))?;
+  let mut s = String::new();
+  f.read_to_string(&mut s).map_err(|e| e.to_string())?;
+  Ok(s)
+}
+
+#[tauri::command]
+async fn import_cassette(cassette_path: String) -> Result<CassetteMeta, String> {
+  let file = File::open(&cassette_path).map_err(|e| e.to_string())?;
+  let mut zip = ZipArchive::new(file).map_err(|e| e.to_string())?;
+
+  let manifest_txt = read_zip_text(&mut zip, "manifest.yaml")?;
+  let schema_txt   = read_zip_text(&mut zip, "schema.yaml")?;
+
+  let manifest: Manifest = serde_yaml::from_str(&manifest_txt).map_err(|e| e.to_string())?;
+  let schema: Schema     = serde_yaml::from_str(&schema_txt).map_err(|e| e.to_string())?;
+
+  Ok(CassetteMeta { manifest, schema })
 }

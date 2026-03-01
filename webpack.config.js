@@ -3,10 +3,13 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 
 module.exports = {
     mode: "development",
-    entry: "./src/index.jsx",
+    entry: {
+        main: "./src/index.jsx",
+        runtime: "./src/runtime.jsx"
+    },
     output: {
         path: path.resolve(__dirname, "dist"),
-        filename: "bundle.js",
+        filename: "[name].bundle.js",
         clean: true
     },
     resolve: {
@@ -30,7 +33,14 @@ module.exports = {
     },
     plugins: [
         new HtmlWebpackPlugin({
-            template: "./src/index.html"
+            template: "./src/index.html",
+            filename: "index.html",
+            chunks: ["main"]
+        }),
+        new HtmlWebpackPlugin({
+            template: "./public/runtime.html",
+            filename: 'runtime.html',
+            chunks: ["runtime"]
         })
     ],
 
