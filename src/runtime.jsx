@@ -17,7 +17,7 @@ const system = createSystem(defaultConfig);
 
 function Runtime() {
     const [meta, setMeta] = useState(null);
-    const [activeSection, setActiveSection] = useState(null);
+    const [activeSection, setActiveSection] = useState('General');
 
     useEffect(() => {
 
@@ -28,7 +28,6 @@ function Runtime() {
         const setupListener = async () => {
             unlisten = await listen("load-cassette", (event) => {
                 setMeta(event.payload);
-                console.log(event.payload)
             });
         };
 
@@ -41,10 +40,64 @@ function Runtime() {
         };
     }, []);
 
+    useEffect(() => {
+        if (meta?.schema) {
+            const firstSection = Object.keys(meta.schema)[0];
+            setActiveSection(firstSection);
+        }
+    }, [meta]);
+
     if (!meta) return <div>Loading...</div>;
 
     const sections = Object.keys(meta.schema);
-    const fields = meta.schema[sections[0]];
+    const fields = meta.schema?.[activeSection] ?? {};
+
+
+
+    const isDisabled = (field) => {
+        if (!field.depends) return false;
+        return ![field.depends];
+    };
+
+    const renderField = (field) => {
+        const disabled = isDisabled(field);
+
+        switch (field.type) {
+            case "string":
+            case "file":
+            case "directory":
+                return (
+                    <Input
+                        type="text"
+                        value={field.name || ""}
+                        isDisabled={disabled}
+                        isRequired={field.required}
+                    />
+                );
+
+            case "number":
+                return (
+                    <Input
+                        type="number"
+                        value={field.name || ""}
+                        isDisabled={disabled}
+                        isRequired={field.required}
+                    />
+                );
+
+            case "checkbox":
+                return (
+                    <Checkbox
+                        isChecked={field.name || false}
+                    >
+                        {field.label}
+                    </Checkbox>
+                );
+
+            default:
+                return null;
+        }
+    };
 
     return (
         <ChakraProvider value={system}>
@@ -54,9 +107,9 @@ function Runtime() {
                     width="240px"
                     bg="gray.800"
                     color="white"
-                    p={4}
+                    py={4}
                 >
-                    <Text fontSize="xl" fontWeight="bold" mb={6}>
+                    <Text fontSize="xl" fontWeight="bold" mb={6} px={4}>
                         {meta.manifest.name}
                     </Text>
 
@@ -90,16 +143,13 @@ function Runtime() {
                         <VStack align="stretch" spacing={4}>
                             {Object.entries(fields).map(([fieldName, field]) => (
                                 <Box key={fieldName}>
-                                    {field.type === "checkbox" ? (
-                                        <Checkbox>{field.label}</Checkbox>
-                                    ) : (
-                                        <>
-                                            <Text mb={1}>{field.label}</Text>
-                                            <Input placeholder={field.placeholder || ""} />
-                                        </>
-                                    )}
+                                        <Text mb={1} fontWeight="medium">
+                                            {field.label}
+                                        </Text>
+                                    {/*{renderField(field)}*/}
                                 </Box>
                             ))}
+
                         </VStack>
                     </Box>
                 </Flex>
@@ -107,5 +157,109 @@ function Runtime() {
         </ChakraProvider>
     );
 }
+
+// const FormRenderer = ({ config, values, setValues }) => {
+//     // Flatten category structure
+//     const fields = Object.entries(config).flatMap(([sectionName, sectionFields]) =>
+//         Object.entries(sectionFields).map(([fieldName, field]) => ({
+//             ...field,
+//             name: fieldName,
+//             section: sectionName,
+//         }))
+//     );
+//
+//     const isDisabled = (field) => {
+//         if (!field.depends) return false;
+//         return !values[field.depends];
+//     };
+//
+//     const renderField = (field) => {
+//         const disabled = isDisabled(field);
+//
+//         switch (field.type) {
+//             case "string":
+//             case "file":
+//             case "directory":
+//                 return (
+//                     <Input
+//                         type="text"
+//                         value={values[field.name] || ""}
+//                         onChange={(e) =>
+//                             setValues({ ...values, [field.name]: e.target.value })
+//                         }
+//                         isDisabled={disabled}
+//                         isRequired={field.required}
+//                     />
+//                 );
+//
+//             case "number":
+//                 return (
+//                     <Input
+//                         type="number"
+//                         value={values[field.name] || ""}
+//                         onChange={(e) =>
+//                             setValues({ ...values, [field.name]: e.target.value })
+//                         }
+//                         isDisabled={disabled}
+//                         isRequired={field.required}
+//                     />
+//                 );
+//
+//             case "checkbox":
+//                 return (
+//                     <Checkbox
+//                         isChecked={values[field.name] || false}
+//                         onChange={(e) =>
+//                             setValues({ ...values, [field.name]: e.target.checked })
+//                         }
+//                     >
+//                         {field.label}
+//                     </Checkbox>
+//                 );
+//
+//             default:
+//                 return null;
+//         }
+//     };
+//
+//     return (
+//         <VStack align="stretch" spacing={6}>
+//             {Object.entries(config).map(([sectionName, sectionFields]) => (
+//                 <Box key={sectionName}>
+//                     <Text fontSize="lg" fontWeight="bold" mb={3}>
+//                         {sectionName}
+//                     </Text>
+//
+//                     <VStack align="stretch" spacing={4}>
+//                         {Object.entries(sectionFields).map(([fieldName, field]) => {
+//                             const disabled = isDisabled(field);
+//
+//                             return (
+//                                 <Box key={fieldName}>
+//                                     {field.type !== "checkbox" && (
+//                                         <Text mb={1} fontWeight="medium">
+//                                             {field.label}
+//                                             {field.required && " *"}
+//                                         </Text>
+//                                     )}
+//
+//                                     {renderField({ ...field, name: fieldName })}
+//
+//                                     {disabled && (
+//                                         <Text fontSize="xs" color="gray.500" mt={1}>
+//                                             Requires "{field.depends}" to be enabled
+//                                         </Text>
+//                                     )}
+//                                 </Box>
+//                             );
+//                         })}
+//                     </VStack>
+//                 </Box>
+//             ))}
+//         </VStack>
+//     );
+// };
+
+// export default FormRenderer;
 
 createRoot(document.getElementById("ext-root")).render(<Runtime />);
